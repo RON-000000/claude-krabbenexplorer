@@ -1,0 +1,48 @@
+{
+  "name": "krabbenbaum",
+  "version": "0.1.0",
+  "description": "Ein Dateibaum neben dem Chat, in dem Krabben sitzen: Man sieht live, an welcher Datei Claude und jeder Sub-Agent gerade arbeiten",
+  "author": {
+    "name": "RON-000000"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "start": {
+      "type": "string",
+      "title": "Beim Start öffnen",
+      "description": "an: der Baum öffnet sich mit jeder Sitzung. aus: erst mit /baum",
+      "default": "an",
+      "options": [
+        "an",
+        "aus"
+      ]
+    },
+    "versteckte": {
+      "type": "string",
+      "title": "Versteckte Dateien",
+      "description": "an: auch Dateien und Ordner mit Punkt am Anfang zeigen",
+      "default": "aus",
+      "options": [
+        "an",
+        "aus"
+      ]
+    },
+    "bewegung": {
+      "type": "string",
+      "title": "Bewegung",
+      "description": "aus: die Krabben sitzen still",
+      "default": "an",
+      "options": [
+        "an",
+        "aus"
+      ]
+    },
+    "lieblingskrabbe": {
+      "type": "string",
+      "title": "Lieblingskrabbe",
+      "description": "Nur für diese Mod: Code aus dem Krabben-Studio. Leer: die Lieblingskrabbe aller Mods, sonst eine zufällige, passend zur Aufgabe angezogene.",
+      "default": ""
+    }
+  }
+}

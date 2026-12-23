@@ -1,0 +1,13 @@
+{
+  "name": "claude-krabbenbaum",
+  "owner": {
+    "name": "RON-000000"
+  },
+  "plugins": [
+    {
+      "name": "krabbenbaum",
+      "source": "./",
+      "description": "Dateibaum, in dem Krabben zeigen, wo gerade gearbeitet wird"
+    }
+  ]
+}
