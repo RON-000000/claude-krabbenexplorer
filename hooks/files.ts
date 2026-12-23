@@ -22,7 +22,9 @@ export function search(files: readonly string[], query: string, limit = 60): Fou
 export const isPrivate = (path: string): boolean => {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
   if (/\.(example|sample|template|dist)$/.test(name)) return false
-  return /^\.env(\.|$)/.test(name) || /\.(pem|key|p12|pfx|keystore|jks|kdbx)$/.test(name) || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(name) || /^(\.npmrc|\.netrc|\.pgpass|credentials|secrets?\.(json|ya?ml|toml))$/.test(name)
+  // `prod.env` and `.env.local`, but not code such as `env.ts`.
+  if (/\.env(\.|$)/.test(name) || /^(env|\.envrc|\.dev\.vars(\..+)?|\.git-credentials|\.pypirc|credentials\.json|service[-_]?account.*\.json)$/.test(name)) return true
+  return /\.(tfvars|tfvars\.json|pem|key|p12|pfx|keystore|jks|kdbx)$/.test(name) || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(name) || /^(\.npmrc|\.netrc|\.pgpass|credentials|secrets?\.(json|ya?ml|toml))$/.test(name)
 }
 
 export type View = 'text' | 'markdown' | 'svg' | 'png' | 'none'
