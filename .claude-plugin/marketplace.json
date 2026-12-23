@@ -1,11 +1,11 @@
 {
-  "name": "claude-krabbenbaum",
+  "name": "claude-krabbenexplorer",
   "owner": {
     "name": "RON-000000"
   },
   "plugins": [
     {
-      "name": "krabbenbaum",
+      "name": "krabbenexplorer",
       "source": "./",
       "description": "Dateibaum, in dem Krabben zeigen, wo gerade gearbeitet wird"
     }

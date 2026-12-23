@@ -7,7 +7,7 @@ export type Preview = { path: string; view: 'text' | 'markdown' | 'svg' | 'png' 
 
 declare module 'claude-code' {
   interface PluginState {
-    krabbenbaum: {
+    krabbenexplorer: {
       root: string
       dirs: Shaped<Record<string, TreeEntry[]>>
       open: string[]

@@ -28,6 +28,8 @@ test('calls name their file', () => {
 test('a crab sits at its file, or on the closed folder above it', () => {
   expect(rowsOf({ ...T, workers: [worker] }).map(r => [r.name, r.workers.length])).toEqual([['src', 0], ['x.ts', 1], ['a.md', 0]])
   expect(rowsOf({ ...T, open: [], workers: [worker] }).map(r => [r.name, r.workers.length])).toEqual([['src', 1], ['a.md', 0]])
+  const fresh = { ...worker, path: '/p/src/neu/y.ts' }
+  expect(rowsOf({ ...T, workers: [fresh] }).map(r => [r.name, r.isDir, r.workers.length])).toEqual([['src', true, 0], ['neu', true, 1], ['x.ts', false, 0], ['a.md', false, 0]])
   expect(rowsOf({ ...T, isTouchedOnly: true, marks: { '/p/src/x.ts': 'read' } }).map(r => r.name)).toEqual(['src', 'x.ts'])
 })
 
@@ -41,23 +43,23 @@ test('an edit brings the crab, opens the folder and leaves a mark', async ($, on
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/p' }))
   on('session.cwd', () => ({ value: '/p' }))
-  on('command.register', () => ({ value: { command: 'baum' } }))
+  on('command.register', () => ({ value: { command: 'explorer' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }) as never)
   on('fs.list', (_, e) => ({ value: (e.path === '/p' ? [{ name: 'src', kind: 'dir', size: 0 }] : [{ name: 'x.ts', kind: 'file', size: 1 }]) as never }))
   let during: string[] = []
-  const pane = { plugin: 'krabbenbaum', component: 'Pane', requestId: 'krabbenbaum', surface: 'desktop', props: { title: 'Krabbenbaum', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } } as const
+  const pane = { plugin: 'krabbenexplorer', component: 'Pane', requestId: 'krabbenexplorer', surface: 'desktop', props: { title: 'Krabbenexplorer', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } } as const
   on('tool.call', async () => {
     await clock.advance(10)
     const ui = await $.ui.mount(pane)
-    during = [String((await ui.find({ type: 'Text', text: /^Claude baut um$/ }))?.text), String((await ui.find({ type: 'Svg' }))?.props.alt)]
+    during = [String((await ui.find({ type: 'Text', text: /^Claude baut um$/ }))?.text)]
     await ui.unmount()
     return { result: {} } as never
   })
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
   await clock.advance(10)
   await $.tool.call({ tool: 'Edit', file_path: '/p/src/x.ts', old_string: 'a', new_string: 'b' } as never)
-  expect(during).toEqual(['Claude baut um', 'baut um'])
+  expect(during).toEqual(['Claude baut um'])
   await clock.advance(12000)
   const ui = await $.ui.mount(pane)
   expect((await ui.find({ type: 'Text', text: /Claude baut um/ })) === undefined).toBe(true)
@@ -103,7 +105,7 @@ test('a click opens a file with its changes, a key file stays shut', async ($, o
   const opened: string[] = []
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: '/p' }))
-  on('command.register', () => ({ value: { command: 'baum' } }))
+  on('command.register', () => ({ value: { command: 'explorer' } }))
   on('ui.open', (_, e) => {
     opened.push(e.id)
     return { value: { isPlaced: true } }
@@ -115,21 +117,21 @@ test('a click opens a file with its changes, a key file stays shut', async ($, o
     reads.push(e.path)
     return { value: 'const neu = 1' } as never
   })
-  const at = (requestId: string, surface: 'vscode' | 'desktop' = 'vscode') => ({ plugin: 'krabbenbaum', component: 'Pane', requestId, surface, props: { title: 'x', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } }) as const
+  const at = (requestId: string, surface: 'vscode' | 'desktop' = 'vscode') => ({ plugin: 'krabbenexplorer', component: 'Pane', requestId, surface, props: { title: 'x', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } }) as const
   await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
   await clock.advance(50)
-  const desk = await $.ui.mount(at('krabbenbaum', 'desktop'))
+  const desk = await $.ui.mount(at('krabbenexplorer', 'desktop'))
   expect((await desk.find({ type: 'Text', text: /^M$/ })) !== undefined).toBe(true)
   await desk.unmount()
-  const tree = await $.ui.mount(at('krabbenbaum'))
+  const tree = await $.ui.mount(at('krabbenexplorer'))
   await tree.press({ key: 'f:/p/a.ts' })
   await tree.input({ key: 'suche', text: '.env', kind: 'change' })
   await tree.press({ key: 'f:/p/.env' })
   await tree.input({ key: 'suche', text: 'a.ts', kind: 'submit' })
   await tree.unmount()
-  expect(opened.filter(id => id === 'krabbenbaum-datei').length).toBe(3)
+  expect(opened.filter(id => id === 'krabbenexplorer-datei').length).toBe(3)
   expect(reads.filter(p => p.endsWith('.env'))).toEqual([])
-  const file = await $.ui.mount(at('krabbenbaum-datei', 'desktop'))
+  const file = await $.ui.mount(at('krabbenexplorer-datei', 'desktop'))
   expect((await file.find({ type: 'Code' }))?.props.source).toBe('const neu = 1')
   await file.press({ key: 'ansicht' })
   expect((await file.find({ type: 'Code' }))?.props.format).toBe('diff')

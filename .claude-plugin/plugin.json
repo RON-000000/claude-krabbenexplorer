@@ -1,6 +1,6 @@
 {
-  "name": "krabbenbaum",
-  "version": "0.2.0",
+  "name": "krabbenexplorer",
+  "version": "0.3.0",
   "description": "Dateibaum im Stil von VS Code mit Icons für jede Dateiart, Suche, Vorschau und Änderungen, in dem Krabben live zeigen, woran Claude und jeder Sub-Agent arbeiten",
   "author": {
     "name": "RON-000000"
@@ -11,7 +11,7 @@
     "start": {
       "type": "string",
       "title": "Beim Start öffnen",
-      "description": "an: der Baum öffnet sich mit jeder Sitzung. aus: erst mit /baum",
+      "description": "an: der Baum öffnet sich mit jeder Sitzung. aus: erst mit /explorer",
       "default": "an",
       "options": [
         "an",

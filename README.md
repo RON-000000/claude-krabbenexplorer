@@ -1,29 +1,31 @@
-# Krabbenbaum
+# Krabbenexplorer
 
-![Drei Krabben arbeiten an verschiedenen Dateien im Baum](docs/krabbenbaum.svg)
+![Drei Krabben arbeiten an verschiedenen Dateien im Baum](docs/krabbenexplorer.svg)
+![Icons für Dateien und Ordner](docs/krabbenexplorer-icons.svg)
+![Vorschau und Änderungen](docs/krabbenexplorer-vorschau.svg)
 
 Ein Dateibaum für Claude Code, so vertraut wie in VS Code, nur sitzen Krabben darin. Man sieht live, an welcher Datei Claude gerade arbeitet, und jeder Sub-Agent hat seine eigene Krabbe.
 
 - **Icons:** Viele Dateiarten, Programmiersprachen und Ordner haben ihr eigenes Icon.
-- **Krabben:** Buch beim Lesen, Stift beim Schreiben, Hammer beim Umbauen. Ordner öffnen sich von selbst, wenn darin gearbeitet wird. «Gerade hier» listet oben alle, die an einer Datei sitzen.
+- **Krabben:** Buch beim Lesen, Stift beim Schreiben, Hammer beim Umbauen. Ordner öffnen sich von selbst, wenn darin gearbeitet wird. Die Krabbe sitzt direkt neben dem Dateinamen, auch bei Dateien, die gerade erst entstehen.
 - **Vorschau:** Ein Klick öffnet die Datei in einem eigenen Bereich, mit Farben für den Code. «Änderungen» zeigt, was seit dem letzten Commit anders ist.
 - **Suche:** Findet Dateien nach Name und Pfad im ganzen Projekt. Enter öffnet den ersten Treffer.
 - **Git:** M ist geändert, N ist neu, D ist gelöscht. Violetter Punkt: Claude hat die Datei gelesen. Oranger Punkt: Claude hat sie geändert.
 - **Ordnung:** nur berührte Dateien zeigen, alles zuklappen, Dateien mit Punkt am Anfang ein- und ausblenden.
 
-`/baum` öffnet den Baum. Läuft auch [Krabbenteam](https://github.com/RON-000000/claude-krabbenteam), sind es in beiden dieselben Krabben.
+`/explorer` öffnet den Baum. Läuft auch [Krabbenteam](https://github.com/RON-000000/claude-krabbenteam), sind es in beiden dieselben Krabben.
 
 ## Installieren
 
 ```bash
-claude plugin marketplace add RON-000000/claude-krabbenbaum
+claude plugin marketplace add RON-000000/claude-krabbenexplorer
 ```
 
 ```bash
-claude plugin install krabbenbaum@claude-krabbenbaum
+claude plugin install krabbenexplorer@claude-krabbenexplorer
 ```
 
-In der Desktop-App geht es auch über + neben dem Eingabefeld, dann Plugins, «Add marketplace» mit `RON-000000/claude-krabbenbaum` und «Add plugin».
+In der Desktop-App geht es auch über + neben dem Eingabefeld, dann Plugins, «Add marketplace» mit `RON-000000/claude-krabbenexplorer` und «Add plugin».
 
 ## Lieblingskrabbe
 

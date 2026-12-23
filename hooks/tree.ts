@@ -39,6 +39,17 @@ export function sorted(list: TreeEntry[], showHidden: boolean): TreeEntry[] {
     .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name, 'de', { numeric: true }))
 }
 
+/** A folder's entries, with those a crab is only just making: they are not on the disk yet when it sits down. */
+function withArriving(dir: string, known: TreeEntry[], workers: Worker[]): TreeEntry[] {
+  const more = new Map<string, TreeEntry>()
+  for (const { path } of workers) {
+    if (!path.startsWith(dir.endsWith('/') ? dir : `${dir}/`)) continue
+    const [name = '', ...rest] = path.slice(dir.length).replace(/^\//, '').split('/')
+    if (name && !known.some(e => e.name === name)) more.set(name, { name, isDir: rest.length > 0 })
+  }
+  return more.size ? sorted([...known, ...more.values()], true) : known
+}
+
 /** The rows to draw. A crab in a closed folder sits on the folder. */
 export function rowsOf(t: { root: string; dirs: Record<string, TreeEntry[]>; open: string[]; marks: Record<string, Mark>; workers: Worker[]; git: Record<string, string>; isTouchedOnly: boolean }): Row[] {
   const open = new Set(t.open)
@@ -46,7 +57,7 @@ export function rowsOf(t: { root: string; dirs: Record<string, TreeEntry[]>; ope
   const touched = [...Object.keys(t.marks), ...t.workers.map(w => w.path)]
   const out: Row[] = []
   const walk = (dir: string, depth: number) => {
-    for (const e of t.dirs[dir] ?? []) {
+    for (const e of withArriving(dir, t.dirs[dir] ?? [], t.workers)) {
       if (out.length >= MAX_ROWS) return
       const path = join(dir, e.name)
       const under = (p: string) => (e.isDir ? p.startsWith(`${path}/`) : p === path)

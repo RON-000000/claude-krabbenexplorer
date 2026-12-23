@@ -11,24 +11,24 @@ import { minutesOffset, momentOf } from './moment'
 import { favoriteOf, readFavorite } from './shared'
 import { gitMarks, SKIP, inside, join, LINGER_MS, MAX_ROWS, parents, resolve, rowsOf, sorted, touchOf } from './tree'
 
-const PANE = 'krabbenbaum'
-const FILE_PANE = 'krabbenbaum-datei'
+const PANE = 'krabbenexplorer'
+const FILE_PANE = 'krabbenexplorer-datei'
 const CRAB_H = 32
 // The app refuses a drawing that is too long, so rows stop before that; the search finds the rest.
 const MAX_ART = 150_000
-const root = atom({ plugin: 'krabbenbaum', key: 'root' } as const, '')
-const dirs = atom({ plugin: 'krabbenbaum', key: 'dirs' } as const, {}, { shape: 'dirs-1' })
-const open = atom({ plugin: 'krabbenbaum', key: 'open' } as const, [])
-const marks = atom({ plugin: 'krabbenbaum', key: 'marks' } as const, {})
-const workers = atom({ plugin: 'krabbenbaum', key: 'workers' } as const, [], { shape: 'workers-1' })
-const git = atom({ plugin: 'krabbenbaum', key: 'git' } as const, {})
-const isTouchedOnly = atom({ plugin: 'krabbenbaum', key: 'isTouchedOnly' } as const, false)
-const day = atom({ plugin: 'krabbenbaum', key: 'day' } as const, 0)
-const shared = atom({ plugin: 'krabbenbaum', key: 'favorite' } as const, '')
-const dressed = atom({ plugin: 'krabbenbaum', key: 'dressed' } as const, '')
-const hasHidden = atom({ plugin: 'krabbenbaum', key: 'hasHidden' } as const, false)
-const query = atom({ plugin: 'krabbenbaum', key: 'query' } as const, '')
-const preview = atom({ plugin: 'krabbenbaum', key: 'preview' } as const, null, { shape: 'preview-1' })
+const root = atom({ plugin: 'krabbenexplorer', key: 'root' } as const, '')
+const dirs = atom({ plugin: 'krabbenexplorer', key: 'dirs' } as const, {}, { shape: 'dirs-1' })
+const open = atom({ plugin: 'krabbenexplorer', key: 'open' } as const, [])
+const marks = atom({ plugin: 'krabbenexplorer', key: 'marks' } as const, {})
+const workers = atom({ plugin: 'krabbenexplorer', key: 'workers' } as const, [], { shape: 'workers-1' })
+const git = atom({ plugin: 'krabbenexplorer', key: 'git' } as const, {})
+const isTouchedOnly = atom({ plugin: 'krabbenexplorer', key: 'isTouchedOnly' } as const, false)
+const day = atom({ plugin: 'krabbenexplorer', key: 'day' } as const, 0)
+const shared = atom({ plugin: 'krabbenexplorer', key: 'favorite' } as const, '')
+const dressed = atom({ plugin: 'krabbenexplorer', key: 'dressed' } as const, '')
+const hasHidden = atom({ plugin: 'krabbenexplorer', key: 'hasHidden' } as const, false)
+const query = atom({ plugin: 'krabbenexplorer', key: 'query' } as const, '')
+const preview = atom({ plugin: 'krabbenexplorer', key: 'preview' } as const, null, { shape: 'preview-1' })
 
 // Every file below the root, for the search; paths from the root on.
 let files: string[] = []
@@ -75,7 +75,7 @@ async function show($: EngineInterface, path: string, shows: Preview['shows'] = 
   const next: Preview = { path, view: viewOf(path), text: '', note: '', diff: '', shows }
   if (isPrivate(path)) {
     next.view = 'none'
-    next.note = 'Diese Datei enthält wahrscheinlich Schlüssel. Der Krabbenbaum öffnet sie deshalb nicht.'
+    next.note = 'Diese Datei enthält wahrscheinlich Schlüssel. Der Krabbenexplorer öffnet sie deshalb nicht.'
   } else {
     const stat = await $.fs.stat(path).catch(() => undefined)
     if (!stat) next.note = 'Die Datei gibt es nicht mehr.'
@@ -210,16 +210,16 @@ export const register: Register = (on, options) => {
     return { outfit: { tone, hat: who.hat, face: who.face, sky: 'keiner' }, name: id === 'main' ? 'Claude' : who.name }
   }
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'baum', description: 'Den Dateibaum mit den Krabben öffnen' })
+    await $.command.register({ name: 'explorer', description: 'Den Dateibaum mit den Krabben öffnen' })
     await update($, hasHidden, () => startsHidden)
     void begin($).catch(() => undefined)
-    if (options.start !== 'aus') void $.ui.open({ id: PANE, title: 'Krabbenbaum' }).catch(() => undefined)
+    if (options.start !== 'aus') void $.ui.open({ id: PANE, title: 'Krabbenexplorer' }).catch(() => undefined)
     return next(e)
   })
-  on('command.run', { command: 'baum' }, async $ => {
+  on('command.run', { command: 'explorer' }, async $ => {
     await begin($)
-    await $.ui.open({ id: PANE, title: 'Krabbenbaum' })
-    return { text: 'Der Krabbenbaum ist offen.' }
+    await $.ui.open({ id: PANE, title: 'Krabbenexplorer' })
+    return { text: 'Der Krabbenexplorer ist offen.' }
   })
 
   on('turn.start', async ($, e, next) => {
@@ -271,7 +271,7 @@ export const register: Register = (on, options) => {
     const count = Object.keys(m).length
     let art = 0
     /** One line of the list, clickable over its whole width where the app can do that. */
-    const line = (id: string, icon: { name: string; depth: number; arrow: 'open' | 'closed' | 'none' }, name: string, ink: string | undefined, look: { isGone?: boolean; isDim?: boolean; height?: number }, tail: unknown) => {
+    const line = (id: string, icon: { name: string; depth: number; arrow: 'open' | 'closed' | 'none' }, name: string, ink: string | undefined, look: { isGone?: boolean; isDim?: boolean; height?: number }, tail: unknown, beside: unknown = null) => {
       const height = look.height ?? ROW_H
       const left = rowArt(icon.depth, icon.name, icon.arrow, height)
       const isOn = shown !== null && id === `f:${shown.path}`
@@ -280,6 +280,7 @@ export const register: Register = (on, options) => {
         return (
           <Box key={id} flexDirection="row" gap={1} paddingLeft={icon.depth * 2}>
             <Button key={id} plain onPress={() => void press($, id)}>{`${icon.arrow === 'open' ? '▾' : icon.arrow === 'closed' ? '▸' : ' '} ${name}`}</Button>
+            {beside as never}
             {tail as never}
           </Box>
         )
@@ -289,21 +290,23 @@ export const register: Register = (on, options) => {
       return (
         <Box key={id} position="relative" flexDirection="row" alignItems="center" {...(isOn ? { backgroundColor: 'userMessageBackground' } : {})} hover={{ backgroundColor: 'userMessageBackground' }}>
           <elements.Svg source={left.source} alt={icon.arrow === 'none' ? 'Datei' : 'Ordner'} width={left.width} height={height} />
-          <Box flexGrow={1} flexShrink={1} overflow="hidden">{hasSheet ? label : <Button key={id} plain label={name} onPress={() => void press($, id)} />}</Box>
+          <Box flexShrink={1} overflow="hidden">{hasSheet ? label : <Button key={id} plain label={name} onPress={() => void press($, id)} />}</Box>
+          {beside as never}
+          <Box flexGrow={1} />
           {tail as never}
           {hasSheet && 'Client' in elements && <Box position="absolute" top={0} left={0} right={0} bottom={0}><elements.Client key={`hit:${id}`} module="./hit.tsx" props={{ id }} width="100%" height="100%" /></Box>}
         </Box>
       )
     }
-    const crabs = (at: Worker[], withFile = false) => at.map(one => {
+    const crabs = (at: Worker[]) => at.map(one => {
       const { outfit, name } = dress(one.id, now, crew, favorite, task)
       const pose = (one.isBusy ? one.pose : 'denken') as Pose
       const source = figure(pose, outfit, moves && one.isBusy)
       art += source.length
       return (
-        <Box key={`krabbe:${one.id}`} flexDirection="row" alignItems="center" gap={1}>
+        <Box key={`krabbe:${one.id}`} flexDirection="row" alignItems="center" gap={1} paddingLeft={1} flexShrink={0}>
           {'Svg' in elements ? <elements.Svg source={source} alt={POSES[pose]} width={CRAB_H * 1.25} height={CRAB_H} isInteractive /> : <Text color={shellOf(outfit.tone).base}>▟█▙</Text>}
-          <Text dimColor wrap="truncate-end">{withFile ? `${name} ${POSES[pose]}: ${one.path.slice(one.path.lastIndexOf('/') + 1)}` : `${name} ${POSES[pose]}`}</Text>
+          <Text dimColor wrap="truncate-end">{`${name} ${POSES[pose]}`}</Text>
         </Box>
       )
     })
@@ -314,26 +317,29 @@ export const register: Register = (on, options) => {
         if (art > MAX_ART) return null
         const tail = (
           <Box flexDirection="row" alignItems="center" gap={1} flexShrink={0}>
-            {crabs(row.workers)}
             {row.mark && <Text color={MARK_INK[row.mark]}>●</Text>}
             {row.git ? <Text bold color={GIT_INK[row.git] ?? ''}>{row.git}</Text> : row.hasChanges ? <Text color={GIT_INK.M ?? ''}>•</Text> : null}
           </Box>
         )
         const ink = GIT_INK[row.git ?? (row.hasChanges ? 'M' : '')]
-        return line(`${row.isDir ? 'd' : 'f'}:${row.path}`, { name: iconOf(row.name, row.isDir, row.isOpen), depth: row.depth, arrow: row.isDir ? (row.isOpen ? 'open' : 'closed') : 'none' }, row.name, ink, { isGone: row.git === 'D', isDim: row.name.startsWith('.'), ...(row.workers.length ? { height: CRAB_H } : {}) }, tail)
+        return line(`${row.isDir ? 'd' : 'f'}:${row.path}`, { name: iconOf(row.name, row.isDir, row.isOpen), depth: row.depth, arrow: row.isDir ? (row.isOpen ? 'open' : 'closed') : 'none' }, row.name, ink, { isGone: row.git === 'D', isDim: row.name.startsWith('.'), ...(row.workers.length ? { height: CRAB_H } : {}) }, tail, crabs(row.workers))
       })
     const cut = !found && (body.includes(null) || rows.length >= MAX_ROWS)
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" gap={0}>
         <Input key="suche" label="Suchen" placeholder="Dateiname oder Pfad" value={q} submitLabel="öffnen" onInput={v => void update($, query, () => v)} onSubmit={v => { const first = search(files, v)[0]; if (first) void openFile($, join(at, first.path)) }} />
-        {w.length > 0 && !found && <Text dimColor>Gerade hier</Text>}
-        {!found && crabs(w, true)}
-        <Box flexDirection="row" alignItems="center" gap={1}>
-          <Text bold wrap="truncate-end">{at.slice(at.lastIndexOf('/') + 1) || 'Projekt'}</Text>
-          {!found && <Button key="only" plain dimColor onPress={() => update($, isTouchedOnly, v => !v)}>{only ? 'Alle zeigen' : `Nur berührte (${count})`}</Button>}
-          {!found && <Button key="zu" plain dimColor onPress={() => update($, open, () => [])}>Zuklappen</Button>}
-          {!found && <Button key="versteckt" plain dimColor onPress={() => void update($, hasHidden, v => !v).then(() => reload($))}>{hidden ? 'Punkt-Dateien aus' : 'Punkt-Dateien ein'}</Button>}
-          {found ? <Button key="leeren" plain dimColor onPress={() => update($, query, () => '')}>Suche leeren</Button> : <Button key="reload" plain dimColor onPress={() => void reload($)}>Neu lesen</Button>}
+        <Text bold>{at.slice(at.lastIndexOf('/') + 1) || 'Projekt'}</Text>
+        <Box flexDirection="row" flexWrap="wrap" gap={1}>
+          {found ? (
+            <Button key="leeren" onPress={() => update($, query, () => '')}>Suche leeren</Button>
+          ) : (
+            <Box flexDirection="row" flexWrap="wrap" gap={1}>
+              <Button key="only" variant={only ? 'primary' : 'secondary'} onPress={() => update($, isTouchedOnly, v => !v)}>{`Nur berührte (${count})`}</Button>
+              <Button key="versteckt" variant={hidden ? 'primary' : 'secondary'} onPress={() => void update($, hasHidden, v => !v).then(() => reload($))}>Versteckte</Button>
+              <Button key="zu" onPress={() => update($, open, () => [])}>Zuklappen</Button>
+              <Button key="reload" onPress={() => void reload($)}>Neu laden</Button>
+            </Box>
+          )}
         </Box>
         {found && found.length === 0 && <Text dimColor>Keine Datei gefunden.</Text>}
         {!found && rows.length === 0 && <Text dimColor>{only ? 'Claude hat noch keine Datei berührt.' : 'Dieser Ordner ist leer.'}</Text>}
@@ -347,7 +353,7 @@ export const register: Register = (on, options) => {
     const elements = $.ui.resolve(e)
     const { Box, Text, Button, Code, Markdown } = elements
     const [at, p, g] = await Promise.all([read($, root), read($, preview), read($, git)])
-    if (!p) return <Text dimColor>Klicke im Krabbenbaum auf eine Datei.</Text>
+    if (!p) return <Text dimColor>Klicke im Krabbenexplorer auf eine Datei.</Text>
     const name = p.path.slice(p.path.lastIndexOf('/') + 1)
     const state = g[p.path]
     const isDiff = p.shows === 'diff'
