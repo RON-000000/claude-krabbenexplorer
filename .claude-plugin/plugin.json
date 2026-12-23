@@ -1,7 +1,7 @@
 {
   "name": "krabbenbaum",
-  "version": "0.1.0",
-  "description": "Ein Dateibaum neben dem Chat, in dem Krabben sitzen: Man sieht live, an welcher Datei Claude und jeder Sub-Agent gerade arbeiten",
+  "version": "0.2.0",
+  "description": "Dateibaum im Stil von VS Code mit Icons für jede Dateiart, Suche, Vorschau und Änderungen, in dem Krabben live zeigen, woran Claude und jeder Sub-Agent arbeiten",
   "author": {
     "name": "RON-000000"
   },

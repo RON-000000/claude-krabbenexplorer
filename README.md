@@ -2,17 +2,16 @@
 
 ![Drei Krabben arbeiten an verschiedenen Dateien im Baum](docs/krabbenbaum.svg)
 
-Ein Dateibaum für Claude Code, in dem Krabben sitzen. Man sieht live, an welcher Datei Claude gerade arbeitet, und jeder Sub-Agent hat seine eigene Krabbe.
+Ein Dateibaum für Claude Code, so vertraut wie in VS Code, nur sitzen Krabben darin. Man sieht live, an welcher Datei Claude gerade arbeitet, und jeder Sub-Agent hat seine eigene Krabbe.
 
-- Die Pose zeigt die Tätigkeit: Buch beim Lesen, Stift beim Schreiben, Hammer beim Umbauen.
-- Ordner öffnen sich von selbst, wenn darin gearbeitet wird. Ist ein Ordner zu, sitzt die Krabbe auf dem Ordner.
-- Violetter Punkt: gelesen. Oranger Punkt: geändert. M, N und D zeigen den Git-Stand.
-- Ein Klick auf eine Datei setzt sie als `@Pfad` ins Eingabefeld.
-- «Nur berührte» blendet alles aus, was Claude nicht angefasst hat.
+- **Icons:** Viele Dateiarten, Programmiersprachen und Ordner haben ihr eigenes Icon.
+- **Krabben:** Buch beim Lesen, Stift beim Schreiben, Hammer beim Umbauen. Ordner öffnen sich von selbst, wenn darin gearbeitet wird. «Gerade hier» listet oben alle, die an einer Datei sitzen.
+- **Vorschau:** Ein Klick öffnet die Datei in einem eigenen Bereich, mit Farben für den Code. «Änderungen» zeigt, was seit dem letzten Commit anders ist.
+- **Suche:** Findet Dateien nach Name und Pfad im ganzen Projekt. Enter öffnet den ersten Treffer.
+- **Git:** M ist geändert, N ist neu, D ist gelöscht. Violetter Punkt: Claude hat die Datei gelesen. Oranger Punkt: Claude hat sie geändert.
+- **Ordnung:** nur berührte Dateien zeigen, alles zuklappen, Dateien mit Punkt am Anfang ein- und ausblenden.
 
 `/baum` öffnet den Baum. Läuft auch [Krabbenteam](https://github.com/RON-000000/claude-krabbenteam), sind es in beiden dieselben Krabben.
-
-Die Mod macht keine KI-Aufrufe und greift nicht aufs Netz zu. Sie liest Ordnerlisten und den Git-Status, aber nie den Inhalt deiner Dateien. Bei Shell-Befehlen erkennt sie nur einfache Blicke in eine Datei wie `cat datei`.
 
 ## Installieren
 
@@ -30,6 +29,10 @@ In der Desktop-App geht es auch über + neben dem Eingabefeld, dann Plugins, «A
 
 Im [Krabben-Studio](https://claude.ai/artifact/U2SLPkFUeryKgRmyCkurtN) hat jede Krabbe einen Code. Eine gewählte Lieblingskrabbe gilt in allen Krabben-Mods: mit `/krabben <Code>` in Krabbenteam oder «Überall verwenden» im Konfigurator der Kulissen. Gespeichert wird sie in `~/.claude/krabbe.json`. Ohne Lieblingskrabbe lost die Mod eine aus und zieht sie passend zur Aufgabe an.
 
+## Daten
+
+Die Mod macht keine KI-Aufrufe und greift nicht aufs Netz zu. Sie liest Ordnerlisten und den Git-Status, dazu den Inhalt der Dateien, die du selbst anklickst. Dateien, in denen üblicherweise Schlüssel stehen (`.env`, `*.pem` und ähnliche), öffnet sie nicht. Bei Shell-Befehlen erkennt sie nur einfache Blicke in eine Datei wie `cat datei`.
+
 ## Herkunft
 
-Eigene Umsetzung. Die Idee eines lebendigen Dateibaums kennt man von [Filetree](https://github.com/data-goblin/claude-code-filetree) von Kurt Buhler, das deutlich mehr kann (Suche, Diff, Vorschau). Die Figuren sind selbst gezeichnet und eng an das Maskottchen von Claude Code angelehnt, das Anthropic gehört. Das Projekt steht in keiner Verbindung zu Anthropic. Lizenz des Codes: MIT
+Eigene Umsetzung. Die Icons stammen aus dem [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT, siehe `ICONS-LICENSE`), `scripts/icons.py` wählt sie aus. Die Idee eines lebendigen Dateibaums kennt man von [Filetree](https://github.com/data-goblin/claude-code-filetree) von Kurt Buhler, das noch mehr kann, etwa Volltextsuche und Tastenkürzel. Die Figuren sind selbst gezeichnet und eng an das Maskottchen von Claude Code angelehnt, das Anthropic gehört. Das Projekt steht in keiner Verbindung zu Anthropic. Lizenz des Codes: MIT

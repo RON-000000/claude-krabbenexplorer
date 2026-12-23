@@ -1,6 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { Worker } from '../types'
+import { headOf, hunksOf, isPrivate, MAX_CHARS, search, viewOf } from '../hooks/files'
+import { ICONS } from '../hooks/icons'
+import { iconOf, rowArt } from '../hooks/look'
 import { gitMarks, parents, resolve, rowsOf, sorted, touchOf } from '../hooks/tree'
 
 const T = { root: '/p', dirs: { '/p': [{ name: 'src', isDir: true }, { name: 'a.md', isDir: false }], '/p/src': [{ name: 'x.ts', isDir: false }] }, open: ['/p/src'], marks: {}, workers: [] as Worker[], git: {}, isTouchedOnly: false }
@@ -47,7 +50,7 @@ test('an edit brings the crab, opens the folder and leaves a mark', async ($, on
   on('tool.call', async () => {
     await clock.advance(10)
     const ui = await $.ui.mount(pane)
-    during = [String((await ui.find({ type: 'Text', text: /Claude baut um/ }))?.text), String((await ui.find({ type: 'Svg' }))?.props.alt)]
+    during = [String((await ui.find({ type: 'Text', text: /^Claude baut um$/ }))?.text), String((await ui.find({ type: 'Svg' }))?.props.alt)]
     await ui.unmount()
     return { result: {} } as never
   })
@@ -57,7 +60,78 @@ test('an edit brings the crab, opens the folder and leaves a mark', async ($, on
   expect(during).toEqual(['Claude baut um', 'baut um'])
   await clock.advance(12000)
   const ui = await $.ui.mount(pane)
-  expect((await ui.find({ type: 'Svg' })) === undefined).toBe(true)
+  expect((await ui.find({ type: 'Text', text: /Claude baut um/ })) === undefined).toBe(true)
   expect((await ui.find({ type: 'Text', text: /●/ })) !== undefined).toBe(true)
   await ui.unmount()
+})
+
+test('names find their icon as in VS Code', () => {
+  expect(iconOf('app.ts', false)).toBe('typescript')
+  expect(iconOf('app.test.ts', false)).toBe('test-ts')
+  expect(iconOf('App.tsx', false)).toBe('react_ts')
+  expect(iconOf('package.json', false)).toBe('nodejs')
+  expect(iconOf('Dockerfile', false)).toBe('docker')
+  expect(iconOf('main.PY', false)).toBe('python')
+  expect(iconOf('src', true)).toBe('folder-src')
+  expect(iconOf('src', true, true)).toBe('folder-src-open')
+  expect(iconOf('constructor', false)).toBe('file')
+  expect(iconOf('irgendwas', true, true)).toBe('folder-open')
+  for (const [box, art] of Object.values(ICONS)) expect(/^[\d. -]+$/.test(box) && !/url\(|<script|href=/.test(art)).toBe(true)
+  expect(rowArt(3, 'typescript', 'none').source.split('stroke-opacity').length).toBe(4)
+})
+
+test('the search puts names first and takes several words', () => {
+  const files = ['src/seiten/galerie.tsx', 'galerie/alt.md', 'docs/galerie.md', 'src/x.ts']
+  expect(search(files, 'galerie').map(f => f.path)).toEqual(['docs/galerie.md', 'src/seiten/galerie.tsx', 'galerie/alt.md'])
+  expect(search(files, 'src gal').map(f => f.name)).toEqual(['galerie.tsx'])
+  expect(search(files, '  ')).toEqual([])
+})
+
+test('keys stay shut, long files are cut at a line', () => {
+  for (const p of ['/p/.env', '/p/.env.local', '/p/server.pem', '/h/id_rsa', '/p/secrets.yaml']) expect(isPrivate(p)).toBe(true)
+  for (const p of ['/p/.env.example', '/p/keys.ts', '/p/environment.md']) expect(isPrivate(p)).toBe(false)
+  const long = headOf('zeile\n'.repeat(MAX_CHARS))
+  expect(long.text.length <= MAX_CHARS && long.text.endsWith('zeile') && long.left > 0).toBe(true)
+  expect(hunksOf('diff --git a b\n--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n')).toBe('@@ -1 +1 @@\n-a\n+b\n')
+  expect(viewOf('/p/a.MD')).toBe('markdown')
+  expect(viewOf('/p/a.zip')).toBe('none')
+})
+
+test('a click opens a file with its changes, a key file stays shut', async ($, on) => {
+  const clock = mock.clock(on, { now: 1000 })
+  const reads: string[] = []
+  const opened: string[] = []
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: '/p' }))
+  on('command.register', () => ({ value: { command: 'baum' } }))
+  on('ui.open', (_, e) => {
+    opened.push(e.id)
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv.includes('--show-toplevel') ? '/p\n' : e.argv.includes('ls-files') ? 'a.ts\0.env\0' : e.argv.includes('status') ? ' M a.ts\0' : e.argv.includes('diff') ? '@@ -1 +1 @@\n-alt\n+neu\n' : '', stderr: '' } }) as never)
+  on('fs.list', () => ({ value: [{ name: 'a.ts', kind: 'file', size: 3 }, { name: '.env', kind: 'file', size: 3 }] as never }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 3, mtimeMs: 0 } }) as never)
+  on('fs.read', (_, e) => {
+    reads.push(e.path)
+    return { value: 'const neu = 1' } as never
+  })
+  const at = (requestId: string, surface: 'vscode' | 'desktop' = 'vscode') => ({ plugin: 'krabbenbaum', component: 'Pane', requestId, surface, props: { title: 'x', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } }) as const
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await clock.advance(50)
+  const desk = await $.ui.mount(at('krabbenbaum', 'desktop'))
+  expect((await desk.find({ type: 'Text', text: /^M$/ })) !== undefined).toBe(true)
+  await desk.unmount()
+  const tree = await $.ui.mount(at('krabbenbaum'))
+  await tree.press({ key: 'f:/p/a.ts' })
+  await tree.input({ key: 'suche', text: '.env', kind: 'change' })
+  await tree.press({ key: 'f:/p/.env' })
+  await tree.input({ key: 'suche', text: 'a.ts', kind: 'submit' })
+  await tree.unmount()
+  expect(opened.filter(id => id === 'krabbenbaum-datei').length).toBe(3)
+  expect(reads.filter(p => p.endsWith('.env'))).toEqual([])
+  const file = await $.ui.mount(at('krabbenbaum-datei', 'desktop'))
+  expect((await file.find({ type: 'Code' }))?.props.source).toBe('const neu = 1')
+  await file.press({ key: 'ansicht' })
+  expect((await file.find({ type: 'Code' }))?.props.format).toBe('diff')
+  await file.unmount()
 })

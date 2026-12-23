@@ -1,15 +1,21 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Mark, Worker } from '../types'
+import type { Mark, Preview, Worker } from '../types'
 import { castFor, CHARACTERS, toneFor } from './characters'
 import { figure, POSES, shellOf } from './figure'
 import type { Outfit, Pose, ToneId } from './figure'
+import { headOf, hunksOf, isPrivate, search, viewOf } from './files'
+import { GIT_INK, GIT_WORD, iconOf, MARK_INK, ROW_H, rowArt } from './look'
 import { minutesOffset, momentOf } from './moment'
 import { favoriteOf, readFavorite } from './shared'
-import { gitMarks, inside, join, LINGER_MS, parents, resolve, rowsOf, sorted, touchOf } from './tree'
+import { gitMarks, SKIP, inside, join, LINGER_MS, MAX_ROWS, parents, resolve, rowsOf, sorted, touchOf } from './tree'
 
 const PANE = 'krabbenbaum'
+const FILE_PANE = 'krabbenbaum-datei'
+const CRAB_H = 32
+// The app refuses a drawing that is too long, so rows stop before that; the search finds the rest.
+const MAX_ART = 150_000
 const root = atom({ plugin: 'krabbenbaum', key: 'root' } as const, '')
 const dirs = atom({ plugin: 'krabbenbaum', key: 'dirs' } as const, {}, { shape: 'dirs-1' })
 const open = atom({ plugin: 'krabbenbaum', key: 'open' } as const, [])
@@ -20,12 +26,17 @@ const isTouchedOnly = atom({ plugin: 'krabbenbaum', key: 'isTouchedOnly' } as co
 const day = atom({ plugin: 'krabbenbaum', key: 'day' } as const, 0)
 const shared = atom({ plugin: 'krabbenbaum', key: 'favorite' } as const, '')
 const dressed = atom({ plugin: 'krabbenbaum', key: 'dressed' } as const, '')
+const hasHidden = atom({ plugin: 'krabbenbaum', key: 'hasHidden' } as const, false)
+const query = atom({ plugin: 'krabbenbaum', key: 'query' } as const, '')
+const preview = atom({ plugin: 'krabbenbaum', key: 'preview' } as const, null, { shape: 'preview-1' })
 
-let showHidden = false
+// Every file below the root, for the search; paths from the root on.
+let files: string[] = []
 let sweeper: { cancel: () => void } | undefined
 
 async function list($: EngineInterface, dir: string): Promise<void> {
   const found = await $.fs.list(dir).catch(() => [])
+  const showHidden = await read($, hasHidden)
   // A link that leads to a folder is left closed, so the tree cannot go in circles.
   await update($, dirs, all => ({ ...all, [dir]: sorted(found.map(e => ({ name: e.name, isDir: e.kind === 'dir' })), showHidden) }))
 }
@@ -39,11 +50,76 @@ async function readGit($: EngineInterface): Promise<void> {
   if (out?.exitCode === 0) await update($, git, () => gitMarks(top.stdout.trim(), out.stdout))
 }
 
+async function readFiles($: EngineInterface): Promise<void> {
+  const at = await read($, root)
+  const known = await $.process.run(['git', '-C', at, 'ls-files', '-co', '--exclude-standard', '-z'], { timeoutMs: 8000 }).catch(() => undefined)
+  if (known?.exitCode === 0) {
+    files = known.stdout.split('\0').filter(Boolean).slice(0, 40_000)
+    return
+  }
+  const skip = [...SKIP].flatMap((name, i) => [...(i ? ['-o'] : []), '-name', name])
+  const out = await $.process.run(['find', at, '-maxdepth', '8', '(', ...skip, ')', '-prune', '-o', '-type', 'f', '-print0'], { timeoutMs: 8000 }).catch(() => undefined)
+  files = (out?.stdout ?? '').split('\0').filter(p => inside(at, p)).map(p => p.slice(at.length + 1)).slice(0, 40_000)
+}
+
 async function reload($: EngineInterface): Promise<void> {
   const at = await read($, root)
   if (!at) return
   await Promise.all([at, ...(await read($, open))].map(dir => list($, dir)))
-  await readGit($)
+  await Promise.all([readGit($), readFiles($)])
+}
+
+/** Shows a file in the second pane, its changes since the last commit beside it. */
+async function show($: EngineInterface, path: string, shows: Preview['shows'] = 'file'): Promise<void> {
+  const at = await read($, root)
+  const next: Preview = { path, view: viewOf(path), text: '', note: '', diff: '', shows }
+  if (isPrivate(path)) {
+    next.view = 'none'
+    next.note = 'Diese Datei enthält wahrscheinlich Schlüssel. Der Krabbenbaum öffnet sie deshalb nicht.'
+  } else {
+    const stat = await $.fs.stat(path).catch(() => undefined)
+    if (!stat) next.note = 'Die Datei gibt es nicht mehr.'
+    else if (next.view === 'none') next.note = 'Für diesen Dateityp gibt es hier keine Vorschau.'
+    else if (stat.size > 1_500_000) next.note = 'Die Datei ist zu gross für die Vorschau.'
+    else if (next.view === 'png') next.text = (await $.fs.read(path, { as: 'bytes' }).catch(() => ({ base64: '' }))).base64
+    else {
+      const text = String(await $.fs.read(path).catch(() => ''))
+      if (text.slice(0, 4000).includes('\0')) next.note = 'Das ist keine Textdatei.'
+      else {
+        const head = headOf(text)
+        next.text = head.text
+        if (head.left) next.note = `Nur der Anfang, ${head.left} Zeilen fehlen.`
+      }
+    }
+    if (next.note && !next.text) next.view = 'none'
+    const out = await $.process.run(['git', '-C', at, '--no-pager', 'diff', '--no-color', '--no-ext-diff', 'HEAD', '--', path], { timeoutMs: 6000 }).catch(() => undefined)
+    if (out?.exitCode === 0) next.diff = headOf(hunksOf(out.stdout)).text
+  }
+  await update($, preview, () => next)
+}
+
+async function openFile($: EngineInterface, path: string): Promise<void> {
+  await show($, path)
+  await $.ui.open({ id: FILE_PANE, title: path.slice(path.lastIndexOf('/') + 1) })
+}
+
+async function insert($: EngineInterface, path: string): Promise<void> {
+  const at = await read($, root)
+  await $.prompt.fill({ text: `@${path.slice(at.length + 1)} `, mode: 'insert' })
+}
+
+/** Hands a file to the system: shown in its folder, or opened with its own program. */
+async function handOver($: EngineInterface, path: string, how: 'folder' | 'program'): Promise<void> {
+  const mac = how === 'folder' ? ['open', '-R', path] : ['open', path]
+  const other = ['xdg-open', how === 'folder' ? path.slice(0, path.lastIndexOf('/')) : path]
+  const ran = await $.process.run(mac, { timeoutMs: 5000 }).catch(() => $.process.run(other, { timeoutMs: 5000 })).catch(() => undefined)
+  if (ran?.exitCode !== 0) $.ui.toast('Das System konnte die Datei nicht öffnen.')
+}
+
+async function press($: EngineInterface, id: string): Promise<void> {
+  const [kind, path] = [id.slice(0, 1), id.slice(2)]
+  if (kind === 'd') await toggle($, path)
+  else if (kind === 'f') await openFile($, path)
 }
 
 async function begin($: EngineInterface): Promise<void> {
@@ -97,6 +173,9 @@ async function leave($: EngineInterface, id: string, path: string, mark: Mark, i
   // A file written for the first time is not in its folder's list yet.
   if (mark === 'write' && known[dir] && !known[dir].some(e => join(dir, e.name) === path)) await list($, dir)
   if (mark === 'write') await readGit($)
+  // A file on show follows the edit.
+  const on = await read($, preview)
+  if (mark === 'write' && on?.path === path) await show($, path, on.shows)
 }
 
 async function toggle($: EngineInterface, path: string): Promise<void> {
@@ -118,7 +197,7 @@ async function crewOf($: EngineInterface): Promise<Record<string, { character: s
 }
 
 export const register: Register = (on, options) => {
-  showHidden = options.versteckte === 'an'
+  const startsHidden = options.versteckte === 'an'
   const moves = options.bewegung !== 'aus'
 
   /** Krabbenteam's crab for an agent where that mod runs, so it is the same one in both; else one of our own. */
@@ -132,6 +211,7 @@ export const register: Register = (on, options) => {
   }
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'baum', description: 'Den Dateibaum mit den Krabben öffnen' })
+    await update($, hasHidden, () => startsHidden)
     void begin($).catch(() => undefined)
     if (options.start !== 'aus') void $.ui.open({ id: PANE, title: 'Krabbenbaum' }).catch(() => undefined)
     return next(e)
@@ -175,45 +255,126 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  on('ui.message', async ($, e, next) => {
+    if (e.requestId !== PANE) return next(e)
+    const id = typeof e.data === 'object' && e.data !== null && 'press' in e.data ? e.data.press : undefined
+    if (typeof id === 'string') await press($, id)
+    return {}
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const elements = $.ui.resolve(e)
-    const { Box, Text, Button } = elements
-    const [at, d, o, m, w, g, only, now, crew, code, task] = await Promise.all([read($, root), read($, dirs), read($, open), read($, marks), read($, workers), read($, git), read($, isTouchedOnly), read($, day), crewOf($), read($, shared), read($, dressed)])
+    const { Box, Text, Button, Input } = elements
+    const [at, d, o, m, w, g, only, now, crew, code, task, q, hidden, shown] = await Promise.all([read($, root), read($, dirs), read($, open), read($, marks), read($, workers), read($, git), read($, isTouchedOnly), read($, day), crewOf($), read($, shared), read($, dressed), read($, query), read($, hasHidden), read($, preview)])
     const favorite = favoriteOf(options.lieblingskrabbe, code)?.outfit
     const rows = rowsOf({ root: at, dirs: d, open: o, marks: m, workers: w, git: g, isTouchedOnly: only })
     const count = Object.keys(m).length
+    let art = 0
+    /** One line of the list, clickable over its whole width where the app can do that. */
+    const line = (id: string, icon: { name: string; depth: number; arrow: 'open' | 'closed' | 'none' }, name: string, ink: string | undefined, look: { isGone?: boolean; isDim?: boolean; height?: number }, tail: unknown) => {
+      const height = look.height ?? ROW_H
+      const left = rowArt(icon.depth, icon.name, icon.arrow, height)
+      const isOn = shown !== null && id === `f:${shown.path}`
+      const label = <Text wrap="truncate-end" {...(ink ? { color: ink } : look.isDim ? { dimColor: true } : {})} {...(look.isGone ? { strikethrough: true } : {})}>{name}</Text>
+      if (!('Svg' in elements)) {
+        return (
+          <Box key={id} flexDirection="row" gap={1} paddingLeft={icon.depth * 2}>
+            <Button key={id} plain onPress={() => void press($, id)}>{`${icon.arrow === 'open' ? '▾' : icon.arrow === 'closed' ? '▸' : ' '} ${name}`}</Button>
+            {tail as never}
+          </Box>
+        )
+      }
+      art += left.source.length + 400
+      const hasSheet = e.surface === 'desktop' && 'Client' in elements
+      return (
+        <Box key={id} position="relative" flexDirection="row" alignItems="center" {...(isOn ? { backgroundColor: 'userMessageBackground' } : {})} hover={{ backgroundColor: 'userMessageBackground' }}>
+          <elements.Svg source={left.source} alt={icon.arrow === 'none' ? 'Datei' : 'Ordner'} width={left.width} height={height} />
+          <Box flexGrow={1} flexShrink={1} overflow="hidden">{hasSheet ? label : <Button key={id} plain label={name} onPress={() => void press($, id)} />}</Box>
+          {tail as never}
+          {hasSheet && 'Client' in elements && <Box position="absolute" top={0} left={0} right={0} bottom={0}><elements.Client key={`hit:${id}`} module="./hit.tsx" props={{ id }} width="100%" height="100%" /></Box>}
+        </Box>
+      )
+    }
+    const crabs = (at: Worker[], withFile = false) => at.map(one => {
+      const { outfit, name } = dress(one.id, now, crew, favorite, task)
+      const pose = (one.isBusy ? one.pose : 'denken') as Pose
+      const source = figure(pose, outfit, moves && one.isBusy)
+      art += source.length
+      return (
+        <Box key={`krabbe:${one.id}`} flexDirection="row" alignItems="center" gap={1}>
+          {'Svg' in elements ? <elements.Svg source={source} alt={POSES[pose]} width={CRAB_H * 1.25} height={CRAB_H} isInteractive /> : <Text color={shellOf(outfit.tone).base}>▟█▙</Text>}
+          <Text dimColor wrap="truncate-end">{withFile ? `${name} ${POSES[pose]}: ${one.path.slice(one.path.lastIndexOf('/') + 1)}` : `${name} ${POSES[pose]}`}</Text>
+        </Box>
+      )
+    })
+    const found = q.trim() ? search(files, q) : undefined
+    const body = found
+      ? found.map(f => line(`f:${join(at, f.path)}`, { name: iconOf(f.name, false), depth: 0, arrow: 'none' }, f.name, GIT_INK[g[join(at, f.path)] ?? ''], {}, <Text dimColor wrap="truncate-start">{f.dir}</Text>))
+      : rows.map(row => {
+        if (art > MAX_ART) return null
+        const tail = (
+          <Box flexDirection="row" alignItems="center" gap={1} flexShrink={0}>
+            {crabs(row.workers)}
+            {row.mark && <Text color={MARK_INK[row.mark]}>●</Text>}
+            {row.git ? <Text bold color={GIT_INK[row.git] ?? ''}>{row.git}</Text> : row.hasChanges ? <Text color={GIT_INK.M ?? ''}>•</Text> : null}
+          </Box>
+        )
+        const ink = GIT_INK[row.git ?? (row.hasChanges ? 'M' : '')]
+        return line(`${row.isDir ? 'd' : 'f'}:${row.path}`, { name: iconOf(row.name, row.isDir, row.isOpen), depth: row.depth, arrow: row.isDir ? (row.isOpen ? 'open' : 'closed') : 'none' }, row.name, ink, { isGone: row.git === 'D', isDim: row.name.startsWith('.'), ...(row.workers.length ? { height: CRAB_H } : {}) }, tail)
+      })
+    const cut = !found && (body.includes(null) || rows.length >= MAX_ROWS)
     return (
       <Box flexDirection="column">
+        <Input key="suche" label="Suchen" placeholder="Dateiname oder Pfad" value={q} submitLabel="öffnen" onInput={v => void update($, query, () => v)} onSubmit={v => { const first = search(files, v)[0]; if (first) void openFile($, join(at, first.path)) }} />
+        {w.length > 0 && !found && <Text dimColor>Gerade hier</Text>}
+        {!found && crabs(w, true)}
         <Box flexDirection="row" alignItems="center" gap={1}>
-          <Text bold>{at.slice(at.lastIndexOf('/') + 1) || 'Projekt'}</Text>
-          <Button key="only" plain dimColor onPress={() => update($, isTouchedOnly, v => !v)}>{only ? 'Alle zeigen' : `Nur berührte (${count})`}</Button>
-          <Button key="reload" plain dimColor onPress={() => void reload($)}>Neu lesen</Button>
+          <Text bold wrap="truncate-end">{at.slice(at.lastIndexOf('/') + 1) || 'Projekt'}</Text>
+          {!found && <Button key="only" plain dimColor onPress={() => update($, isTouchedOnly, v => !v)}>{only ? 'Alle zeigen' : `Nur berührte (${count})`}</Button>}
+          {!found && <Button key="zu" plain dimColor onPress={() => update($, open, () => [])}>Zuklappen</Button>}
+          {!found && <Button key="versteckt" plain dimColor onPress={() => void update($, hasHidden, v => !v).then(() => reload($))}>{hidden ? 'Punkt-Dateien aus' : 'Punkt-Dateien ein'}</Button>}
+          {found ? <Button key="leeren" plain dimColor onPress={() => update($, query, () => '')}>Suche leeren</Button> : <Button key="reload" plain dimColor onPress={() => void reload($)}>Neu lesen</Button>}
         </Box>
-        {rows.length === 0 && <Text dimColor>{only ? 'Claude hat noch keine Datei berührt.' : 'Dieser Ordner ist leer.'}</Text>}
-        {rows.map(row => (
-          <Box key={row.path} flexDirection="row" alignItems="center" gap={1} paddingLeft={row.depth * 2}>
-            <Button
-              key={`zeile:${row.path}`}
-              plain
-              {...(row.mark || row.isDir || row.workers.length ? {} : { dimColor: true })}
-              onPress={() => void (row.isDir ? toggle($, row.path) : $.prompt.fill({ text: `@${row.path.slice(at.length + 1)} `, mode: 'insert' }))}
-            >
-              {`${row.isDir ? (row.isOpen ? '▾ ' : '▸ ') : '  '}${row.name}`}
-            </Button>
-            {row.mark && <Text color={row.mark === 'write' ? '#d98a3a' : '#9a86d6'}>●</Text>}
-            {row.git && <Text dimColor>{row.git}</Text>}
-            {row.workers.map(one => {
-              const { outfit, name } = dress(one.id, now, crew, favorite, task)
-              const pose = (one.isBusy ? one.pose : 'denken') as Pose
-              return (
-                <Box key={`krabbe:${one.id}`} flexDirection="row" alignItems="center" gap={1}>
-                  {'Svg' in elements ? <elements.Svg source={figure(pose, outfit, moves && one.isBusy)} alt={POSES[pose]} width={45} height={36} isInteractive /> : <Text color={shellOf(outfit.tone).base}>▟█▙</Text>}
-                  <Text dimColor wrap="truncate">{`${name} ${POSES[pose]}`}</Text>
-                </Box>
-              )
-            })}
-          </Box>
-        ))}
+        {found && found.length === 0 && <Text dimColor>Keine Datei gefunden.</Text>}
+        {!found && rows.length === 0 && <Text dimColor>{only ? 'Claude hat noch keine Datei berührt.' : 'Dieser Ordner ist leer.'}</Text>}
+        {body}
+        {cut && <Text dimColor>Die Liste ist hier gekürzt. Klappe Ordner zu oder benutze die Suche.</Text>}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: FILE_PANE }, async ($, e) => {
+    const elements = $.ui.resolve(e)
+    const { Box, Text, Button, Code, Markdown } = elements
+    const [at, p, g] = await Promise.all([read($, root), read($, preview), read($, git)])
+    if (!p) return <Text dimColor>Klicke im Krabbenbaum auf eine Datei.</Text>
+    const name = p.path.slice(p.path.lastIndexOf('/') + 1)
+    const state = g[p.path]
+    const isDiff = p.shows === 'diff'
+    const content = () => {
+      if (isDiff) return p.diff ? <Code source={p.diff} format="diff" path={name} /> : <Text dimColor>Keine Änderungen seit dem letzten Commit.</Text>
+      if (p.view === 'none' || !p.text) return null
+      if (p.view === 'markdown') return <Markdown text={p.text} />
+      if (p.view === 'svg' && 'Svg' in elements && p.text.length < 60_000 && p.text.trimStart().startsWith('<svg')) return <elements.Svg source={p.text} alt={name} width={480} />
+      if (p.view === 'png') return 'Image' in elements ? <elements.Image source={{ png: p.text }} columns={70} rows={26} alt={name} /> : null
+      return <Code source={p.text} path={name} startLine={1} />
+    }
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          {'Svg' in elements && <elements.Svg source={rowArt(0, iconOf(name, false), 'none').source} alt="Datei" width={40} height={ROW_H} />}
+          <Text bold wrap="truncate-end">{name}</Text>
+          {state && <Text color={GIT_INK[state] ?? ''}>{GIT_WORD[state] ?? state}</Text>}
+        </Box>
+        <Text dimColor wrap="truncate-start">{p.path.slice(at.length + 1)}</Text>
+        <Box flexDirection="row" gap={1}>
+          {(p.diff !== '' || isDiff) && <Button key="ansicht" onPress={() => update($, preview, x => (x ? { ...x, shows: (isDiff ? 'file' : 'diff') as Preview['shows'] } : x))}>{isDiff ? 'Ganze Datei' : 'Änderungen'}</Button>}
+          <Button key="einsetzen" variant="primary" onPress={() => void insert($, p.path)}>Ins Eingabefeld</Button>
+          <Button key="finder" onPress={() => void handOver($, p.path, 'folder')}>Im Ordner zeigen</Button>
+          <Button key="programm" onPress={() => void handOver($, p.path, 'program')}>Öffnen</Button>
+        </Box>
+        {p.note !== '' && <Text dimColor>{p.note}</Text>}
+        {content()}
       </Box>
     )
   })

@@ -2,11 +2,11 @@ import type { Mark, TreeEntry, Worker } from '../types'
 import type { Pose } from './figure'
 
 export const SKIP = new Set(['.git', 'node_modules', '.DS_Store', '.next', '.turbo', 'dist', '__pycache__', '.venv', 'venv', '.cache'])
-export const MAX_ROWS = 220
+export const MAX_ROWS = 240
 /** How long a crab stays at a file its agent has left. */
 export const LINGER_MS = 8000
 
-export type Row = { path: string; name: string; depth: number; isDir: boolean; isOpen: boolean; mark?: Mark; git?: string; workers: Worker[] }
+export type Row = { path: string; name: string; depth: number; isDir: boolean; isOpen: boolean; mark?: Mark; git?: string; hasChanges: boolean; workers: Worker[] }
 
 export const join = (dir: string, name: string) => (dir.endsWith('/') ? dir + name : `${dir}/${name}`)
 export const inside = (root: string, path: string) => path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)
@@ -42,6 +42,7 @@ export function sorted(list: TreeEntry[], showHidden: boolean): TreeEntry[] {
 /** The rows to draw. A crab in a closed folder sits on the folder. */
 export function rowsOf(t: { root: string; dirs: Record<string, TreeEntry[]>; open: string[]; marks: Record<string, Mark>; workers: Worker[]; git: Record<string, string>; isTouchedOnly: boolean }): Row[] {
   const open = new Set(t.open)
+  const changed = Object.keys(t.git)
   const touched = [...Object.keys(t.marks), ...t.workers.map(w => w.path)]
   const out: Row[] = []
   const walk = (dir: string, depth: number) => {
@@ -54,7 +55,7 @@ export function rowsOf(t: { root: string; dirs: Record<string, TreeEntry[]>; ope
       const workers = t.workers.filter(w => (isOpen ? false : under(w.path)))
       const mark = t.marks[path]
       const git = t.git[path]
-      out.push({ path, name: e.name, depth, isDir: e.isDir, isOpen, workers, ...(mark ? { mark } : {}), ...(git ? { git } : {}) })
+      out.push({ path, name: e.name, depth, isDir: e.isDir, isOpen, workers, hasChanges: e.isDir && !git && changed.some(under), ...(mark ? { mark } : {}), ...(git ? { git } : {}) })
       if (isOpen) walk(path, depth + 1)
     }
   }
