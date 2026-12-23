@@ -1,6 +1,6 @@
 {
   "name": "krabbenexplorer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Dateibaum im Stil von VS Code mit Icons für jede Dateiart, Suche, Vorschau und Änderungen, in dem Krabben live zeigen, woran Claude und jeder Sub-Agent arbeiten",
   "author": {
     "name": "RON-000000"
